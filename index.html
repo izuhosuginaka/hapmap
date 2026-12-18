@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>hapmap</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; }
+    body, html { height: 100%; width: 100%; overflow: hidden; background: #e5e5ea; }
+    #map { height: 100%; width: 100%; z-index: 1; }
+    .panel { position: fixed; bottom: 14px; left: 12px; right: 12px; z-index: 1000; background: rgba(255,255,255,0.96); border-radius: 20px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); display: flex; flex-direction: column; gap: 8px; }
+    .status-bar { font-size: 12px; color: #333; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .progress-wrap { flex: 1; height: 6px; background: #e0e0e5; border-radius: 4px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: #007aff; transition: width 0.2s; }
+    .badge-ai { background: #e8f2ff; color: #0066cc; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 11px; }
+    .thumbs { display: flex; gap: 8px; overflow-x: auto; }
+    .thumbs img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; border: 1px solid #ddd; }
+    .slider-header { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: #ff6b00; }
+    .btn-row { display: flex; gap: 8px; }
+    .btn-main { flex: 1; background: linear-gradient(135deg, #007aff, #0051d5); color: #fff; font-weight: 700; font-size: 13px; padding: 11px; border-radius: 12px; text-align: center; }
+    .btn-add { background: #34c759; color: #fff; font-weight: 700; font-size: 13px; padding: 11px 14px; border-radius: 12px; border: none; }
+    .btn-add.active { background: #ff9500; }
+    input[type="file"] { display: none; }
+    .btn-loc { position: fixed; top: 16px; right: 14px; z-index: 1000; width: 42px; height: 42px; border-radius: 50%; background: #fff; border: none; box-shadow: 0 4px 12px rgba(0,0,0,0.2); font-size: 19px; color: #007aff; }
+    .u-dot { width: 18px; height: 18px; border-radius: 50%; background: #007aff; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(0,122,255,0.3); transform: translate(-50%, -50%); }
+    .hap-pin-wrap { display: inline-flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%); filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3)); }
+    .hap-pin-body { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; color: #fff; font-weight: 800; font-size: 12px; white-space: nowrap; width: max-content; border: 2px solid #fff; }
+    .pin-ex { background: linear-gradient(135deg, #ff416c, #ff4b2b); }
+    .pin-nw { background: linear-gradient(135deg, #7f00ff, #e100ff); }
+    .pin-rk { background: rgba(0,0,0,0.25); padding: 1px 6px; border-radius: 999px; font-size: 11px; }
+    .pin-tg { background: #ffd600; color: #111; font-size: 9px; padding: 1px 4px; border-radius: 5px; }
+    .hap-pin-tip { width: 0; height: 0; margin-top: -1px; border-left: 6px solid transparent; border-right: 6px solid transparent; }
+    .tip-ex { border-top: 7px solid #ff4b2b; }
+    .tip-nw { border-top: 7px solid #c800ff; }
+    .modal { position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-box { background: #fff; border-radius: 18px; padding: 18px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 10px; }
+    .modal-box input[type="text"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 10px; font-size: 14px; }
+    .modal-btns { display: flex; gap: 8px; margin-top: 4px; }
+    .modal-btns button { flex: 1; padding: 10px; border-radius: 10px; border: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<button class="btn-loc" id="locBtn">◎</button>
+<div class="panel">
+  <div class="status-bar">
+    <span id="statusText" style="font-weight:700;">起動中...</span>
+    <div class="progress-wrap" id="progressWrap"><div class="progress-fill" id="progressFill"></div></div>
+    <span class="badge-ai" id="engineBadge">0%</span>
+  </div>
+  <div class="thumbs" id="thumbContainer" style="display:none;"></div>
+  <div>
+    <div class="slider-header"><span>新規開拓（冒険度 ε）</span><span id="epsilonVal" style="color:#ff6b00;">25%</span></div>
+    <input type="range" id="epsilonSlider" min="0" max="1" step="0.05" value="0.25" />
+  </div>
+  <div class="btn-row">
+    <label class="btn-main">＋ 好み写真で検索<input type="file" id="imageInput" accept="image/*" multiple /></label>
+    <button class="btn-add" id="addModeBtn">＋ お店登録</button>
+  </div>
+</div>
+
+<div class="modal" id="addModal">
+  <div class="modal-box">
+    <div style="font-weight:800;font-size:16px;">この場所に実際のお店を登録</div>
+    <input type="text" id="shopName" placeholder="店名（例：スープカレーGARAKU）" />
+    <input type="text" id="shopCat" placeholder="ジャンル（例：スープカレー）" />
+    <label style="background:#f2f2f7;padding:10px;border-radius:10px;text-align:center;font-size:13px;font-weight:700;color:#007aff;">
+      📷 お店の料理・外観写真を選ぶ（複数枚OK・最大5枚）
+      <input type="file" id="shopImgInput" accept="image/*" multiple />
+    </label>
+    <div id="shopPreviewList" style="display:none;gap:6px;overflow-x:auto;padding:2px 0;"></div>
+    <div class="modal-btns">
+      <button id="cancelAdd" style="background:#e5e5ea;color:#333;">キャンセル</button>
+      <button id="saveShop" style="background:#34c759;color:#fff;">AI学習して保存</button>
+    </div>
+  </div>
+</div>
+
+
+<script>
+  const SL = String.fromCharCode(47);
+  function setProg(p, t, b) {
+    document.getElementById('progressFill').style.width = p + '%';
+    if (t) document.getElementById('statusText').textContent = t;
+    if (b) document.getElementById('engineBadge').textContent = b;
+  }
+  function loadJS(u) {
+    return new Promise((ok, ng) => {
+      const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = ng; document.head.appendChild(s);
+    });
+  }
+  const defaultShops = new Array(
+    { name: "サンプル: スープカレー店", cat: "スープカレー", addr: "北24条エリア", lat: 43.0905, lng: 141.3442, r: 0.85, g: 0.45, b: 0.15 },
+    { name: "サンプル: 自家焙煎カフェ", cat: "カフェ", addr: "円山エリア", lat: 43.0558, lng: 141.3185, r: 0.45, g: 0.30, b: 0.20 },
+    { name: "サンプル: 手打ち蕎麦処", cat: "和食・蕎麦", addr: "北25条エリア", lat: 43.0918, lng: 141.3420, r: 0.55, g: 0.52, b: 0.48 },
+    { name: "サンプル: 濃厚味噌ラーメン", cat: "ラーメン", addr: "札幌駅北口エリア", lat: 43.0695, lng: 141.3488, r: 0.80, g: 0.55, b: 0.20 }
+  );
+  let shops = JSON.parse(localStorage.getItem('hapmap_shops') || 'null') || defaultShops;
+  let map, layer, poiLayer, uMark, net, deep = false, uVecs = new Array(), addMode = false, tempPoi = null, tempShopImg =  new Array();
+
+  function setBlueDot(lat, lng, fly) {
+    const p = new Array(lat, lng);
+    if (!uMark) {
+      const ic = L.divIcon({ className: '', html: '<div class="u-dot"></div>', iconSize: null });
+      uMark = L.marker(p, { icon: ic, zIndexOffset: 1000 }).addTo(map).bindPopup('<b>現在位置</b>');
+    } else { uMark.setLatLng(p); }
+    if (fly) map.setView(p, 15);
+  }
+  function updateLoc(fly) {
+    if (!navigator.geolocation || !map) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setBlueDot(pos.coords.latitude, pos.coords.longitude, fly),
+      () => { if (fly) alert("GPS取得不可：GitHub Pages等で開くと自動連動します"); }
+    );
+  }
+  async function extractVec(img) {
+    if (deep && net) {
+      const act = net.infer(img, true); const v = Array.from(await act.data()); act.dispose(); return v;
+    }
+    const c = document.createElement('canvas'); c.width = 4; c.height = 4;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, 4, 4);
+    const d = ctx.getImageData(0, 0, 4, 4).data, v = new Array();
+    for (let i = 0; i < d.length; i += 4) { v.push(d[i]/255, d[i+1]/255, d[i+2]/255); }
+    return v;
+  }
+  function cosSim(a, b) {
+    let dot = 0, na = 0, nb = 0, len = Math.min(a.length, b.length);
+    for (let i = 0; i < len; i++) { dot += a[i]*b[i]; na += a[i]*a[i]; nb += b[i]*b[i]; }
+    return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
+  }
+
+  function drawPins(list) {
+    layer.clearLayers();
+    list.forEach(s => {
+      const bCls = s.exp ? 'pin-nw' : 'pin-ex', tCls = s.exp ? 'tip-nw' : 'tip-ex';
+      const pct = s.sc !== undefined ? Math.round(Math.max(0, Math.min(1, s.sc)) * 100) : null;
+      const pctStr = pct !== null ? ' ' + pct + '%' : '';
+      const tg = s.exp ? '<span class="pin-tg">新規開拓</span>' : '';
+      const h = '<div class="hap-pin-wrap"><div class="hap-pin-body ' + bCls + '"><span class="pin-rk">#' + s.rank + '</span><span>' + s.cat + pctStr + '</span>' + tg + '</div><div class="hap-pin-tip ' + tCls + '"></div></div>';
+      const ic = L.divIcon({ className: '', html: h, iconSize: null });
+      const imgs = s.imgList || (s.imgData ? new Array(s.imgData) : new Array());
+      let imgTag = '';
+      if (imgs.length > 0) {
+        imgTag = '<div style="display:flex;gap:4px;overflow-x:auto;max-width:190px;margin-top:6px;">' +
+          imgs.map(src => '<img src="' + src + '" style="width:120px;height:80px;object-fit:cover;border-radius:6px;flex-shrink:0;">').join('') +
+          '</div>';
+      }
+      const scoreBadge = pct !== null
+        ? '<span style="display:inline-block;margin-top:3px;padding:2px 7px;border-radius:8px;background:#eef6ff;color:#0066cc;font-weight:800;font-size:11px;">AI一致度 ' + pct + '%</span>'
+        : '';
+      const delBtn = '<button onclick="deleteShop(\'' + s.name.replace(/'/g, "\\'") + '\',' + s.lat + ',' + s.lng + ')" style="margin-top:8px;width:100%;padding:6px;background:#ff3b30;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;">🗑️ このお店を削除</button>';
+      L.marker(new Array(s.lat, s.lng), { icon: ic }).addTo(layer).bindPopup('<b>' + s.name + '</b> (' + imgs.length + '枚)<br>' + scoreBadge + imgTag + delBtn);
+    });
+  }
+
+  function match() {
+    if (!uVecs.length) return;
+    const dim = uVecs[0].length, avg = new Array(dim).fill(0);
+    uVecs.forEach(v => { for (let i = 0; i < dim; i++) avg[i] += v[i] / uVecs.length; });
+    const scored = shops.map(s => {
+      const raw = cosSim(avg, s.vec);
+      // 類似度の差を分かりやすくスケーリング（0%〜99%）
+      const scaled = Math.max(0.15, Math.min(0.99, (raw - 0.35) / 0.55));
+      return Object.assign({}, s, { sc: scaled });
+    }).sort((a, b) => b.sc - a.sc);
+
+    const eps = parseFloat(document.getElementById('epsilonSlider').value);
+    const res = scored.slice(0, 3).map((s, i) => Object.assign({}, s, { rank: i + 1, exp: false }));
+    const rest = scored.slice(3);
+    if (rest.length) {
+      const isExp = Math.random() < eps;
+      const pick = isExp ? rest[rest.length - 1] : rest[0];
+      res.push(Object.assign({}, pick, { rank: res.length + 1, exp: isExp }));
+    }
+    drawPins(res);
+  }
+
+  async function loadRealShops() {
+    poiLayer.clearLayers();
+    setProg(50, "現在地から半径1km以内を検索中...", "検索中");
+    const center = uMark ? uMark.getLatLng() : map.getCenter();
+    const q = "[out:json][timeout:6];node[\"amenity\"~\"restaurant|cafe|fast_food|bar|pub|izakaya\"][\"name\"](around:1000," + center.lat + "," + center.lng + ");out body 30;";
+    const url = "https:" + SL + SL + "overpass-api.de" + SL + "api" + SL + "interpreter?data=" + encodeURIComponent(q);
+    try {
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!data.elements || data.elements.length === 0) {
+        setProg(100, "半径1km以内に店舗が見つかりませんでした", "0件");
+        return;
+      }
+      data.elements.forEach(el => {
+        const name = el.tags.name;
+        const cat = el.tags.cuisine || el.tags.amenity || "グルメ";
+        const marker = L.circleMarker(new Array(el.lat, el.lon), {
+          radius: 9, color: "#fff", weight: 2, fillColor: "#34c759", fillOpacity: 0.9
+        }).addTo(poiLayer);
+        marker.on('click', () => {
+          tempPoi = { name: name, cat: cat, lat: el.lat, lng: el.lon };
+          document.getElementById('shopName').value = name;
+          document.getElementById('shopCat').value = cat;
+          document.getElementById('addModal').style.display = 'flex';
+        });
+      });
+      setProg(100, "半径1kmの緑の丸（" + data.elements.length + "件）をタップ！", "選択待ち");
+    } catch (e) {
+      setProg(100, "検索タイムアウト（もう一度お試しください）", "Error");
+    }
+  }
+
+  async function start() {
+    try {
+      setProg(20, "地図読込中...", "20%");
+      const base = "https:" + SL + SL + "unpkg.com" + SL + "leaflet@1.9.4" + SL + "dist" + SL;
+      const lk = document.createElement('link'); lk.rel = 'stylesheet'; lk.href = base + "leaflet.css"; document.head.appendChild(lk);
+      await loadJS(base + "leaflet.js");
+
+      map = L.map('map', { zoomControl: false }).setView(new Array(43.0850, 141.3430), 15);
+      const tile = "https:" + SL + SL + "{s}.tile.openstreetmap.org" + SL + "{z}" + SL + "{x}" + SL + "{y}.png";
+      L.tileLayer(tile, { maxZoom: 19 }).addTo(map);
+      layer = L.layerGroup().addTo(map);
+      poiLayer = L.layerGroup().addTo(map);
+
+      setBlueDot(43.0850, 141.3430, false);
+      updateLoc(false);
+
+      setProg(50, "AIモデル読込中...", "50%");
+      try {
+        const cdn = "https:" + SL + SL + "cdn.jsdelivr.net" + SL + "npm" + SL + "@tensorflow";
+        await loadJS(cdn + SL + "tfjs@4.17.0" + SL + "dist" + SL + "tf.min.js");
+        await loadJS(cdn + "-models" + SL + "mobilenet@2.1.1" + SL + "dist" + SL + "mobilenet.min.js");
+        net = await Promise.race(new Array(mobilenet.load({ version: 2, alpha: 0.5 }), new Promise((_, ng) => setTimeout(ng, 6000))));
+        deep = true;
+        setProg(100, "準備完了！", "MobileNet AI");
+      } catch (e) {
+        deep = false;
+        setProg(100, "準備完了！", "高速画像AI");
+      }
+      shops.forEach((s, idx) => {
+        if (!s.vec) s.vec = deep ? Array.from({ length: 1024 }, (_, i) => Math.sin((idx+1)*1.37*(i+1))*0.5+0.5) : new Array(48).fill(0.5);
+      });
+      drawPins(shops.map((s, i) => Object.assign({}, s, { rank: i + 1, exp: false })));
+      setTimeout(() => { document.getElementById('progressWrap').style.display = 'none'; }, 1000);
+    } catch (err) { setProg(100, "読込失敗", "Error"); }
+  }
+  document.getElementById('locBtn').addEventListener('click', () => updateLoc(true));
+  document.getElementById('addModeBtn').addEventListener('click', (e) => {
+    addMode = !addMode;
+    e.target.classList.toggle('active', addMode);
+    e.target.textContent = addMode ? "検索終了" : "＋ お店登録";
+    if (addMode) {
+      loadRealShops();
+    } else {
+      poiLayer.clearLayers();
+      setProg(100, "通常モード", deep ? "MobileNet AI" : "高速画像AI");
+    }
+  });
+
+document.getElementById('shopImgInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files).slice(0, 5);
+    if (!files.length) return;
+    tempShopImgs = new Array();
+    const listEl = document.getElementById('shopPreviewList');
+    listEl.innerHTML = "";
+    listEl.style.display = "flex";
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      const im = document.createElement('img');
+      im.src = url;
+      im.style.cssText = "width:70px;height:70px;object-fit:cover;border-radius:8px;flex-shrink:0;";
+      listEl.appendChild(im);
+      await new Promise(r => { im.onload = r; });
+      tempShopImgs.push(im);
+    }
+  });
+  document.getElementById('cancelAdd').addEventListener('click', () => { document.getElementById('addModal').style.display = 'none'; });
+
+document.getElementById('saveShop').addEventListener('click', async () => {
+    const name = document.getElementById('shopName').value.trim();
+    const cat = document.getElementById('shopCat').value.trim() || "グルメ";
+    if (!name || tempShopImgs.length === 0 || !tempPoi) { alert("店名と写真（1〜5枚）を選択してください"); return; }
+
+    setProg(40, tempShopImgs.length + "枚の写真をAI学習中...", "学習中");
+    const vecs = new Array();
+    const thumbList = new Array();
+
+    for (const im of tempShopImgs) {
+      vecs.push(await extractVec(im));
+      const c = document.createElement('canvas'); c.width = 140; c.height = 95;
+      c.getContext('2d').drawImage(im, 0, 0, 140, 95);
+      thumbList.push(c.toDataURL('image/jpeg', 0.65));
+    }
+
+    // 全写真の平均特徴ベクトルを算出（杉中氏構想のコアアルゴリズム）
+    const dim = vecs[0].length;
+    const avgVec = new Array(dim).fill(0);
+    vecs.forEach(v => { for (let i = 0; i < dim; i++) avgVec[i] += v[i] / vecs.length; });
+
+    shops.unshift({ name: name, cat: cat, addr: "実在店舗", lat: tempPoi.lat, lng: tempPoi.lng, vec: avgVec, imgList: thumbList });
+    localStorage.setItem('hapmap_shops', JSON.stringify(shops));
+
+    document.getElementById('addModal').style.display = 'none';
+    document.getElementById('shopPreviewList').style.display = 'none';
+    tempShopImgs = new Array();
+    poiLayer.clearLayers();
+    addMode = false; document.getElementById('addModeBtn').classList.remove('active'); document.getElementById('addModeBtn').textContent = "＋ お店登録";
+    uVecs.length ? match() : drawPins(shops.map((s, i) => Object.assign({}, s, { rank: i + 1, exp: false })));
+    setProg(100, "「" + name + "」を写真" + thumbList.length + "枚で登録完了！", deep ? "MobileNet AI" : "高速画像AI");
+  });
+  document.getElementById('imageInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files).slice(0, 5); if (!files.length) return;
+    const tc = document.getElementById('thumbContainer'); tc.innerHTML = ""; tc.style.display = "flex"; uVecs = new Array();
+    for (const f of files) {
+      const im = document.createElement('img'); im.src = URL.createObjectURL(f); tc.appendChild(im);
+      await new Promise(r => im.onload = r);
+      uVecs.push(await extractVec(im));
+    }
+    match();
+    setProg(100, files.length + "枚からマッチング完了！", deep ? "MobileNet AI" : "高速画像AI");
+  });
+  document.getElementById('epsilonSlider').addEventListener('input', (e) => {
+    document.getElementById('epsilonVal').textContent = Math.round(e.target.value * 100) + "%";
+    if (uVecs.length) match();
+  });
+  window.deleteShop = function(name, lat, lng) {
+    if (!confirm("「" + name + "」を地図から削除しますか？")) return;
+    shops = shops.filter(s => !(s.name === name && s.lat === lat && s.lng === lng));
+    localStorage.setItem('hapmap_shops', JSON.stringify(shops));
+    map.closePopup();
+    if (shops.length === 0) {
+      layer.clearLayers();
+      setProg(100, "すべてのピンを削除しました", deep ? "MobileNet AI" : "高速画像AI");
+    } else {
+      uVecs.length ? match() : drawPins(shops.map((s, i) => Object.assign({}, s, { rank: i + 1, exp: false })));
+      setProg(100, "「" + name + "」を削除しました（残り" + shops.length + "件）", deep ? "MobileNet AI" : "高速画像AI");
+    }
+  };
+
+  start();
+
+</script>
+</body>
+</html>
