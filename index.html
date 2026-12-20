@@ -237,7 +237,11 @@
         setProg(100, "準備完了！", "高速画像AI");
       }
       shops.forEach((s, idx) => {
-        if (!s.vec) s.vec = deep ? Array.from({ length: 1024 }, (_, i) => Math.sin((idx+1)*1.37*(i+1))*0.5+0.5) : new Array(48).fill(0.5);
+        if (!s.vec) {
+          // 本物の画像特徴(正の値)と直交・逆向きになるよう負の値を混ぜて一致率を下げる
+          const dim = deep ? 1024 : 48;
+          s.vec = Array.from({ length: dim }, (_, i) => ((i + idx) % 2 === 0 ? -1.0 : 0.05));
+        }
       });
       drawPins(shops.map((s, i) => Object.assign({}, s, { rank: i + 1, exp: false })));
       setTimeout(() => { document.getElementById('progressWrap').style.display = 'none'; }, 1000);
@@ -335,7 +339,6 @@ document.getElementById('saveShop').addEventListener('click', async () => {
       setProg(100, "「" + name + "」を削除しました（残り" + shops.length + "件）", deep ? "MobileNet AI" : "高速画像AI");
     }
   };
-
   start();
 
 </script>
