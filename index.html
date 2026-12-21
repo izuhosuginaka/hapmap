@@ -132,7 +132,7 @@
     return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
   }
 
-  function drawPins(list) {
+  function drawPins(list, openTarget) {
     layer.clearLayers();
     list.forEach(s => {
       const bCls = s.exp ? 'pin-nw' : 'pin-ex', tCls = s.exp ? 'tip-nw' : 'tip-ex';
@@ -142,21 +142,31 @@
       const h = '<div class="hap-pin-wrap"><div class="hap-pin-body ' + bCls + '"><span class="pin-rk">#' + s.rank + '</span><span>' + s.cat + pctStr + '</span>' + tg + '</div><div class="hap-pin-tip ' + tCls + '"></div></div>';
       const ic = L.divIcon({ className: '', html: h, iconSize: null });
       const imgs = s.imgList || (s.imgData ? new Array(s.imgData) : new Array());
+      const escName = s.name.replace(/'/g, "\\'");
       let imgTag = '';
       if (imgs.length > 0) {
-        imgTag = '<div style="display:flex;gap:4px;overflow-x:auto;max-width:190px;margin-top:6px;">' +
-          imgs.map(src => '<img src="' + src + '" style="width:120px;height:80px;object-fit:cover;border-radius:6px;flex-shrink:0;">').join('') +
+        imgTag = '<div style="display:flex;gap:6px;overflow-x:auto;max-width:200px;margin-top:6px;padding-top:4px;">' +
+          imgs.map((src, idx) =>
+            '<div style="position:relative;flex-shrink:0;">' +
+              '<img src="' + src + '" style="width:120px;height:80px;object-fit:cover;border-radius:6px;display:block;">' +
+              '<button onclick="deletePhoto(\'' + escName + '\',' + s.lat + ',' + s.lng + ',' + idx + ')" style="position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,0.75);color:#fff;border:1px solid #fff;font-size:11px;font-weight:bold;line-height:1;padding:0;">×</button>' +
+            '</div>'
+          ).join('') +
           '</div>';
       }
       const scoreBadge = pct !== null
         ? '<span style="display:inline-block;margin-top:3px;padding:2px 7px;border-radius:8px;background:#eef6ff;color:#0066cc;font-weight:800;font-size:11px;">AI一致度 ' + pct + '%</span>'
         : '';
-      const delBtn = '<button onclick="deleteShop(\'' + s.name.replace(/'/g, "\\'") + '\',' + s.lat + ',' + s.lng + ')" style="margin-top:8px;width:100%;padding:6px;background:#ff3b30;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;">🗑️ このお店を削除</button>';
-      L.marker(new Array(s.lat, s.lng), { icon: ic }).addTo(layer).bindPopup('<b>' + s.name + '</b> (' + imgs.length + '枚)<br>' + scoreBadge + imgTag + delBtn);
+      const addPhotoBtn = '<label style="display:block;margin-top:8px;width:100%;padding:6px;background:#34c759;color:#fff;border-radius:6px;font-weight:bold;font-size:12px;text-align:center;cursor:pointer;">📷 写真を追加<input type="file" accept="image/*" multiple style="display:none;" onchange="addMorePhotos(event,\'' + escName + '\',' + s.lat + ',' + s.lng + ')"></label>';
+      const delBtn = '<button onclick="deleteShop(\'' + escName + '\',' + s.lat + ',' + s.lng + ')" style="margin-top:5px;width:100%;padding:6px;background:#ff3b30;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;">🗑️ このお店を削除</button>';
+      const m = L.marker(new Array(s.lat, s.lng), { icon: ic }).addTo(layer).bindPopup('<b>' + s.name + '</b> (' + imgs.length + '枚)<br>' + scoreBadge + imgTag + addPhotoBtn + delBtn);
+      if (openTarget && s.name === openTarget.name && s.lat === openTarget.lat && s.lng === openTarget.lng) {
+        m.openPopup();
+      }
     });
   }
 
-  function match() {
+  function match(openTarget) {
     if (!uVecs.length) return;
     const dim = uVecs[0].length, avg = new Array(dim).fill(0);
     uVecs.forEach(v => { for (let i = 0; i < dim; i++) avg[i] += v[i] / uVecs.length; });
@@ -175,7 +185,7 @@
       const pick = isExp ? rest[rest.length - 1] : rest[0];
       res.push(Object.assign({}, pick, { rank: res.length + 1, exp: isExp }));
     }
-    drawPins(res);
+    drawPins(res, openTarget);
   }
 
   async function loadRealShops() {
@@ -341,6 +351,79 @@ document.getElementById('saveShop').addEventListener('click', async () => {
       setProg(100, "「" + name + "」を削除しました（残り" + shops.length + "件）", deep ? "MobileNet AI" : "高速画像AI");
     }
   };
+
+  window.deletePhoto = async function(name, lat, lng, photoIdx) {
+    const target = shops.find(s => s.name === name && s.lat === lat && s.lng === lng);
+    if (!target) return;
+    const imgs = target.imgList || (target.imgData ? new Array(target.imgData) : new Array());
+    if (imgs.length <= 1) {
+      deleteShop(name, lat, lng);
+      return;
+    }
+    if (!confirm("この写真（" + (photoIdx + 1) + "枚目）を削除しますか？")) return;
+
+    imgs.splice(photoIdx, 1);
+    target.imgList = imgs;
+    delete target.imgData;
+
+    const vecs = new Array();
+    for (const src of imgs) {
+      const im = new Image();
+      im.src = src;
+      await new Promise(r => { im.onload = r; });
+      vecs.push(await extractVec(im));
+    }
+    const dim = vecs[0].length;
+    const avgVec = new Array(dim).fill(0);
+    vecs.forEach(v => { for (let i = 0; i < dim; i++) avgVec[i] += v[i] / vecs.length; });
+    target.vec = avgVec;
+
+    localStorage.setItem('hapmap_shops', JSON.stringify(shops));
+    const keepOpen = { name: name, lat: lat, lng: lng };
+    uVecs.length ? match(keepOpen) : drawPins(shops.map((s, i) => Object.assign({}, s, { rank: i + 1, exp: false })), keepOpen);
+    setProg(100, "「" + name + "」の写真を1枚削除しました（残り" + imgs.length + "枚）", deep ? "MobileNet AI" : "高速画像AI");
+  };
+
+  window.addMorePhotos = async function(e, name, lat, lng) {
+    const files = Array.from(e.target.files).slice(0, 5);
+    if (!files.length) return;
+    const target = shops.find(s => s.name === name && s.lat === lat && s.lng === lng);
+    if (!target) return;
+
+    setProg(40, "新しい写真をAI学習中...", "学習中");
+    const imgs = target.imgList || (target.imgData ? new Array(target.imgData) : new Array());
+
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      const im = new Image();
+      im.src = url;
+      await new Promise(r => { im.onload = r; });
+      const c = document.createElement('canvas'); c.width = 140; c.height = 95;
+      c.getContext('2d').drawImage(im, 0, 0, 140, 95);
+      imgs.push(c.toDataURL('image/jpeg', 0.65));
+    }
+    target.imgList = imgs;
+    delete target.imgData;
+
+    // 既存＋追加した全写真の平均特徴ベクトルを再計算
+    const vecs = new Array();
+    for (const src of imgs) {
+      const im = new Image();
+      im.src = src;
+      await new Promise(r => { im.onload = r; });
+      vecs.push(await extractVec(im));
+    }
+    const dim = vecs[0].length;
+    const avgVec = new Array(dim).fill(0);
+    vecs.forEach(v => { for (let i = 0; i < dim; i++) avgVec[i] += v[i] / vecs.length; });
+    target.vec = avgVec;
+
+    localStorage.setItem('hapmap_shops', JSON.stringify(shops));
+    const keepOpen = { name: name, lat: lat, lng: lng };
+    uVecs.length ? match(keepOpen) : drawPins(shops.map((s, i) => Object.assign({}, s, { rank: i + 1, exp: false })), keepOpen);
+    setProg(100, "「" + name + "」に写真を追加しました（計" + imgs.length + "枚）", deep ? "MobileNet AI" : "高速画像AI");
+  };
+
   start();
 
 </script>
