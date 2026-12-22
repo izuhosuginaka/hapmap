@@ -65,6 +65,7 @@
 <div class="modal" id="addModal">
   <div class="modal-box">
     <div style="font-weight:800;font-size:16px;">この場所に実際のお店を登録</div>
+    <div id="modalDist" style="font-size:12px;font-weight:700;color:#007aff;"></div>
     <input type="text" id="shopName" placeholder="店名（例：スープカレーGARAKU）" />
     <input type="text" id="shopCat" placeholder="ジャンル（例：スープカレー）" />
     <label style="background:#f2f2f7;padding:10px;border-radius:10px;text-align:center;font-size:13px;font-weight:700;color:#007aff;">
@@ -132,6 +133,13 @@
     return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
   }
 
+  function formatDist(lat, lng) {
+    if (!map) return "";
+    const base = uMark ? uMark.getLatLng() : map.getCenter();
+    const m = Math.round(map.distance(base, L.latLng(lat, lng)));
+    return m >= 1000 ? (m / 1000).toFixed(1) + "km" : m + "m";
+  }
+
   function drawPins(list, openTarget) {
     layer.clearLayers();
     list.forEach(s => {
@@ -154,12 +162,16 @@
           ).join('') +
           '</div>';
       }
+      const distStr = formatDist(s.lat, s.lng);
+      const distBadge = distStr
+        ? '<span style="display:inline-block;margin-top:3px;margin-right:4px;padding:2px 7px;border-radius:8px;background:#f2f2f7;color:#333;font-weight:700;font-size:11px;">📍 ' + distStr + '</span>'
+        : '';
       const scoreBadge = pct !== null
         ? '<span style="display:inline-block;margin-top:3px;padding:2px 7px;border-radius:8px;background:#eef6ff;color:#0066cc;font-weight:800;font-size:11px;">AI一致度 ' + pct + '%</span>'
         : '';
       const addPhotoBtn = '<label style="display:block;margin-top:8px;width:100%;padding:6px;background:#34c759;color:#fff;border-radius:6px;font-weight:bold;font-size:12px;text-align:center;cursor:pointer;">📷 写真を追加<input type="file" accept="image/*" multiple style="display:none;" onchange="addMorePhotos(event,\'' + escName + '\',' + s.lat + ',' + s.lng + ')"></label>';
       const delBtn = '<button onclick="deleteShop(\'' + escName + '\',' + s.lat + ',' + s.lng + ')" style="margin-top:5px;width:100%;padding:6px;background:#ff3b30;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;">🗑️ このお店を削除</button>';
-      const m = L.marker(new Array(s.lat, s.lng), { icon: ic }).addTo(layer).bindPopup('<b>' + s.name + '</b> (' + imgs.length + '枚)<br>' + scoreBadge + imgTag + addPhotoBtn + delBtn);
+      const m = L.marker(L.latLng(s.lat, s.lng), { icon: ic }).addTo(layer).bindPopup('<b>' + s.name + '</b> (' + imgs.length + '枚)<br>' + distBadge + scoreBadge + imgTag + addPhotoBtn + delBtn);
       if (openTarget && s.name === openTarget.name && s.lat === openTarget.lat && s.lng === openTarget.lng) {
         m.openPopup();
       }
@@ -213,8 +225,9 @@
         const marker = L.circleMarker(new Array(el.lat, el.lon), {
           radius: 9, color: "#fff", weight: 2, fillColor: "#34c759", fillOpacity: 0.9
         }).addTo(poiLayer);
-        marker.on('click', () => {
+               marker.on('click', () => {
           tempPoi = { name: name, cat: cat, lat: el.lat, lng: el.lon };
+          document.getElementById('modalDist').textContent = "📍 現在地から 約" + formatDist(el.lat, el.lon);
           document.getElementById('shopName').value = name;
           document.getElementById('shopCat').value = cat;
           document.getElementById('addModal').style.display = 'flex';
