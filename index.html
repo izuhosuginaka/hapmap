@@ -190,18 +190,24 @@
 
   async function loadRealShops() {
     poiLayer.clearLayers();
-    setProg(50, "現在地から半径1km以内を検索中...", "検索中");
+    setProg(50, "現在地から近いお店（上位20件）を検索中...", "検索中");
     const center = uMark ? uMark.getLatLng() : map.getCenter();
-    const q = "[out:json][timeout:6];node[\"amenity\"~\"restaurant|cafe|fast_food|bar|pub|izakaya\"][\"name\"](around:1000," + center.lat + "," + center.lng + ");out body 30;";
+    const q = "[out:json][timeout:5];node[\"amenity\"~\"restaurant|cafe|fast_food|bar|pub|izakaya\"][\"name\"](around:500," + center.lat + "," + center.lng + ");out body 50;";
     const url = "https:" + SL + SL + "overpass-api.de" + SL + "api" + SL + "interpreter?data=" + encodeURIComponent(q);
     try {
       const res = await fetch(url);
       const data = await res.json();
       if (!data.elements || data.elements.length === 0) {
-        setProg(100, "半径1km以内に店舗が見つかりませんでした", "0件");
+        setProg(100, "半径500m以内にお店が見つかりませんでした", "0件");
         return;
       }
-      data.elements.forEach(el => {
+      // 現在位置から近い順に並べ替えて上位20件に絞り込む
+      const nearest = data.elements.map(el => {
+        const dist = Math.round(map.distance(center, new Array(el.lat, el.lon)));
+        return Object.assign({}, el, { dist: dist });
+      }).sort((a, b) => a.dist - b.dist).slice(0, 20);
+
+      nearest.forEach(el => {
         const name = el.tags.name;
         const cat = el.tags.cuisine || el.tags.amenity || "グルメ";
         const marker = L.circleMarker(new Array(el.lat, el.lon), {
@@ -214,7 +220,7 @@
           document.getElementById('addModal').style.display = 'flex';
         });
       });
-      setProg(100, "半径1kmの緑の丸（" + data.elements.length + "件）をタップ！", "選択待ち");
+      setProg(100, "近い順" + nearest.length + "件を表示中（緑の丸をタップ！）", "選択待ち");
     } catch (e) {
       setProg(100, "検索タイムアウト（もう一度お試しください）", "Error");
     }
