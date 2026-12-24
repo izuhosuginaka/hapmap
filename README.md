@@ -5,7 +5,9 @@
 自分のカメラロールにある好きな食べ物や風景の写真を選ぶだけで、ブラウザ上のAI（MobileNet）が画像の視覚的特徴を抽出し、周辺の個人店・スポットとの類似度を計算して地図上に推薦するWebアプリケーションです。
 
 👉 **アプリを今すぐ試す（公開URL）**
-https://izuhosuginaka.github.io/hapmap
+https://izuhosuginaka.github.io/hapmap/
+
+<img width="1169" height="2077" alt="image" src="https://github.com/user-attachments/assets/b8e954b8-a4ee-498e-9949-6fff1693cd4f" />
 
 ---
 
