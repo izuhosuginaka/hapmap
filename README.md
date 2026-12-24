@@ -7,7 +7,9 @@
 👉 **アプリを今すぐ試す（公開URL）**
 https://izuhosuginaka.github.io/hapmap/
 
-<img width="1169" height="2077" alt="image" src="https://github.com/user-attachments/assets/b8e954b8-a4ee-498e-9949-6fff1693cd4f" />
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/b8e954b8-a4ee-498e-9949-6fff1693cd4f" width="320" alt="hapmap アプリ画面イメージ" />
+</p>
 
 ---
 
