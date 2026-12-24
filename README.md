@@ -8,7 +8,9 @@
 https://izuhosuginaka.github.io/hapmap/
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/b8e954b8-a4ee-498e-9949-6fff1693cd4f" width="320" alt="hapmap アプリ画面イメージ" />
+  <img src="https://github.com/user-attachments/assets/2af7793e-a633-4377-963f-bb0a1edc220d"" width="320" alt="hapmap アプリ画面イメージ" />
+  <br>
+  <sub>※アプリの動作例。画像内の青い丸（現在位置）はデモ用のサンプル位置です。実際の利用時はスマホのGPSによりあなたの現在地が自動で表示されます。</sub>
 </p>
 
 ---
