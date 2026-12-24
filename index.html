@@ -203,7 +203,8 @@
     const rest = scored.slice(3);
     if (rest.length) {
       const isExp = Math.random() < eps;
-      const pick = isExp ? rest[rest.length - 1] : rest[0];
+// 変更前: const pick = isExp ? rest[rest.length - 1] : rest[0];
+      const pick = isExp ? rest[Math.floor(Math.random() * rest.length)] : rest[0];
       res.push(Object.assign({}, pick, { rank: res.length + 1, exp: isExp }));
     }
     drawPins(res, openTarget);
