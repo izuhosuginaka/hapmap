@@ -102,13 +102,16 @@
       const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = ng; document.head.appendChild(s);
     });
   }
-  const defaultShops = new Array(
-    { name: "サンプル: スープカレー店", cat: "スープカレー", addr: "北24条エリア", lat: 43.0905, lng: 141.3442, r: 0.85, g: 0.45, b: 0.15 },
-    { name: "サンプル: 自家焙煎カフェ", cat: "カフェ", addr: "円山エリア", lat: 43.0558, lng: 141.3185, r: 0.45, g: 0.30, b: 0.20 },
-    { name: "サンプル: 手打ち蕎麦処", cat: "和食・蕎麦", addr: "北25条エリア", lat: 43.0918, lng: 141.3420, r: 0.55, g: 0.52, b: 0.48 },
-    { name: "サンプル: 濃厚味噌ラーメン", cat: "ラーメン", addr: "札幌駅北口エリア", lat: 43.0695, lng: 141.3488, r: 0.80, g: 0.55, b: 0.20 }
+        const defaultShops = new Array(
+    { name: "スープカレー ピカンティ 本店", cat: "スープカレー", addr: "北区北13条西3丁目", lat: 43.0769, lng: 141.3486, wikiQuery: "Soup curry", vec: null },
+    { name: "石田珈琲店", cat: "カフェ・スイーツ", addr: "北区北16条西3丁目", lat: 43.0802, lng: 141.3478, wikiQuery: "Coffee cake cafe", vec: null },
+    { name: "マルエーラーメン店", cat: "ラーメン", addr: "北区北23条西4丁目", lat: 43.0894, lng: 141.3444, wikiQuery: "Sapporo miso ramen", vec: null },
+    { name: "そば切りさか田", cat: "手打ち蕎麦", addr: "北区北13条西4丁目", lat: 43.0761, lng: 141.3467, wikiQuery: "Zaru soba Japanese noodles", vec: null }
   );
-  let shops = JSON.parse(localStorage.getItem('hapmap_shops') || 'null') || defaultShops;
+          let shops = JSON.parse(localStorage.getItem('hapmap_shops') || 'null');
+  if (!shops || shops.some(s => s.name && s.name.startsWith("サンプル:"))) {
+    shops = defaultShops;
+  }
   let map, layer, poiLayer, uMark, net, deep = false, uVecs = new Array(), addMode = false, tempPoi = null, tempShopImg =  new Array();
 
   function setBlueDot(lat, lng, fly) {
@@ -249,6 +252,47 @@
     }
   }
 
+  async function initDefaultShopVectors() {
+    let updated = false;
+    for (let idx = 0; idx < shops.length; idx++) {
+      const s = shops[idx];
+      if (!s.vec) {
+        if (s.wikiQuery) {
+          try {
+            const apiUrl = "https:" + SL + SL + "commons.wikimedia.org" + SL + "w" + SL + "api.php?action=query&generator=search&gsrsearch=" + encodeURIComponent(s.wikiQuery) + "&gsrnamespace=6&gsrlimit=1&prop=imageinfo&iiprop=url&iiurlwidth=300&format=json&origin=*";
+            const res = await fetch(apiUrl);
+            const data = await res.json();
+            const pages = data.query && data.query.pages ? Object.values(data.query.pages) : new Array();
+            const thumbUrl = pages[0] && pages[0].imageinfo && pages[0].imageinfo[0] ? pages[0].imageinfo[0].thumburl : null;
+
+            if (thumbUrl) {
+              const im = new Image();
+              im.crossOrigin = "anonymous";
+              im.src = thumbUrl;
+              await new Promise((resolve, reject) => {
+                im.onload = resolve;
+                im.onerror = reject;
+              });
+              const c = document.createElement('canvas');
+              c.width = 140; c.height = 95;
+              c.getContext('2d').drawImage(im, 0, 0, 140, 95);
+              s.imgList = new Array(c.toDataURL('image/jpeg', 0.65));
+              s.vec = await extractVec(im);
+              updated = true;
+              continue;
+            }
+          } catch (e) {}
+        }
+        const dim = deep ? 1024 : 48;
+        s.vec = Array.from({ length: dim }, (_, i) => ((i + idx) % 2 === 0 ? -1.0 : 0.05));
+        updated = true;
+      }
+    }
+    if (updated) {
+      localStorage.setItem('hapmap_shops', JSON.stringify(shops));
+    }
+  }
+
   async function start() {
     try {
       setProg(20, "地図読込中...", "20%");
@@ -277,13 +321,9 @@
         deep = false;
         setProg(100, "準備完了！", "高速画像AI");
       }
-      shops.forEach((s, idx) => {
-        if (!s.vec) {
-          // 本物の画像特徴(正の値)と直交・逆向きになるよう負の値を混ぜて一致率を下げる
-          const dim = deep ? 1024 : 48;
-          s.vec = Array.from({ length: dim }, (_, i) => ((i + idx) % 2 === 0 ? -1.0 : 0.05));
-        }
-      });
+
+await initDefaultShopVectors();
+
       drawPins(shops.map((s, i) => Object.assign({}, s, { rank: i + 1, exp: false })));
       setTimeout(() => { document.getElementById('progressWrap').style.display = 'none'; }, 1000);
     } catch (err) { setProg(100, "読込失敗", "Error"); }
